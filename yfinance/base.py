@@ -646,7 +646,16 @@ class TickerBase:
             q = self._quote.info['shortName']
 
         url = f'https://markets.businessinsider.com/ajax/SearchController_Suggest?max_results=25&query={urlencode(q)}'
-        data = self._data.cache_get(url=url).text
+        response = self._data.cache_get(url=url)
+        if response.status_code != 200:
+            # A failed lookup is not "no ISIN": report it, and don't keep a
+            # result so a later call can try again
+            err_msg = f"{self.ticker}: ISIN lookup failed, markets.businessinsider.com returned HTTP {response.status_code}"
+            if not YfConfig.debug.hide_exceptions:
+                raise YFDataException(err_msg)
+            utils.get_yf_logger().error(err_msg)
+            return None
+        data = response.text
 
         search_str = f'"{ticker}|'
         if search_str not in data:
